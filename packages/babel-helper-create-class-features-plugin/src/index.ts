@@ -339,15 +339,24 @@ export function createClassFeaturePlugin({
           record(wrappedPath.insertAfter(staticNodes));
         }
         if (pureStaticNodes.length > 0) {
-          record(
-            returnPath
-              ? returnPath.insertBefore(pureStaticNodes)
-              : wrappedPath
-                  .find(
-                    parent => parent.isStatement() || parent.isDeclaration(),
-                  )!
-                  .insertAfter(pureStaticNodes),
-          );
+          if (returnPath) {
+            record(returnPath.insertBefore(pureStaticNodes));
+          } else {
+            const target = wrappedPath.find(
+              parent => parent.isStatement() || parent.isDeclaration(),
+            )!;
+            if (target.isStatement()) {
+              record(target.insertAfter(pureStaticNodes));
+            } else {
+              // A loop initializer cannot take sibling statements. Keep the
+              // private methods in its scope so they can capture loop bindings.
+              const paths = wrappedPath.replaceExpressionWithStatements([
+                ...pureStaticNodes,
+                t.returnStatement(t.toExpression(wrappedPath.node)),
+              ]);
+              if (Array.isArray(paths)) record(paths);
+            }
+          }
         }
         if (classBindingNode != null && pathIsClassDeclaration) {
           record(wrappedPath.insertAfter(classBindingNode));
